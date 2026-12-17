@@ -1,0 +1,56 @@
+name: Deploy
+on:
+  push:
+    branches: [master]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Deploy to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            BOT_TOKEN
+            WEBHOOK_SECRET
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+
+      - name: Set Telegram webhook
+        run: |
+          curl -fsS "https://api.telegram.org/bot${{ secrets.BOT_TOKEN }}/setWebhook" \
+            --data-urlencode "url=${{ vars.WORKER_URL }}" \
+            --data-urlencode "secret_token=${{ secrets.WEBHOOK_SECRET }}" \
+            --data-urlencode 'allowed_updates=["channel_post"]' \
+            --data-urlencode "drop_pending_updates=true"
+
+      - name: Health check
+        run: |
+          curl -fsS "${{ vars.WORKER_URL }}" | grep -q ok

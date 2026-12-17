@@ -1,0 +1,7 @@
+name = "telegram-cleaner-bot"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "4aa5946e3fd34c5fb117153ca2ac8b30"
